@@ -15,8 +15,9 @@
 //
 // Up to LANES positions are solved side by side, one in each lane of the processor's SIMD registers.
 #pragma once
-#include <cmath>
 #include "network.hpp"
+#include "position.hpp"
+#include "random.hpp"
 
 namespace coup {
 
@@ -26,47 +27,6 @@ namespace coup {
 typedef float V __attribute__((vector_size(LANES * 4)));
 inline V all(float x) { return x - V{}; }
 inline V positive(V a) { return a > 0.f ? a : V{}; }
-
-struct Random {  // splitmix64
-  uint64_t state;
-  uint64_t bits() {
-    uint64_t z = state += 0x9e3779b97f4a7c15;
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
-    return z ^ (z >> 31);
-  }
-  double uniform() { return (bits() >> 11) * 0x1p-53; }
-  int below(int n) { return int(uniform() * n); }
-  double normal() { return std::sqrt(-2 * std::log(1 - uniform())) * std::cos(6.283185307179586 * uniform()); }
-};
-
-// ---------- what is known at the start of a turn ----------
-
-struct Position {  // player 0 is about to act
-  int cards[2] = {2, 2}, faceUp = 0, coins[2] = {1, 2};
-  // How likely each player would have played this way so far with each hand, up to a common factor.
-  float range[2][15];
-  // The chance of a pair of hands is the chance of being dealt them, times both ranges, times this
-  // correction: after an exchange, the two hands are no longer independent apart from the deal.
-  float adjust[225];
-
-  // In a real game: which player is the agent, and what does it know about its opponent?
-  int me = 0;
-  bool promised = false;  // false: the opponent's range is known (as at the start of the game, or in self-play)
-  float promise[15];      // what the last plan allowed each of the opponent's hands
-  float likely[15];       // how much the agent expects each of them, relative to the likeliest
-  float variety = 0;      // how many hands that amounts to, as a share of all
-
-  Position() {
-    for (auto& r : range) std::fill(r, r + 15, 1.f);
-    std::fill(adjust, adjust + 225, 1.f);
-    std::fill(promise, promise + 15, 0.f);
-    std::fill(likely, likely + 15, 0.f);
-  }
-  const Turn& turn() const { return turnAt(cards[0], cards[1], faceUp, coins[0], coins[1]); }
-  int hidden() const { return cards[0] + cards[1]; }
-  bool settled() const { return winsAtOnce(coins[0], cards[1]); }
-};
 
 // ---------- the search ----------
 
@@ -183,7 +143,7 @@ class Search {
           for (int o = T->decisions[0][s.hand].first; o < T->decisions[0][s.hand].last; o++) to[T->action[o]] += j * moves[o][lane];
       }
     }
-    split(joint, x.turn().deal, n0, n1, x);
+    x.setChances(joint);
     if (!live) return x;
 
     const int o = 1 - me[lane], theirs = 1 - x.me;  // the opponent's number in this turn, and in the next
@@ -232,6 +192,7 @@ class Search {
   std::vector<V> worth[2];          // [ending * 15 + hand]: what the hands are worth after the turn
   std::vector<V> belief[2];         // [ending * 15 + hand]: how likely they are there
   std::vector<V> settled;           // by ending: 1 if the outcome of the game is clear
+  std::vector<V> endingChance;      // by ending: how likely the turn is to end this way
   std::vector<V> moves;             // the strategies that follow() assumes
   std::vector<V> asking;            // the strategies in the last question to the network
   V askingStart[2][15];
@@ -546,17 +507,15 @@ class Search {
       }
       reachSlots(p, asking.data(), askingStart[p]);
     }
-    std::vector<V>& mass = endingMass;
-    mass.assign(T->endings.size(), V{});
+    endingChance.assign(T->endings.size(), V{});
     for (size_t e = 0; e < T->endings.size(); e++)
-      if (T->endings[e].winner < 0) mass[e] = believe(e);
+      if (T->endings[e].winner < 0) endingChance[e] = believe(e);
     if (samples > 0 && !last) keepSamples();
     asked++;
 
     for (int a = 1; a <= 2; a++)
       for (int b = 1; b <= 2; b++) consult(a, b);
   }
-  std::vector<V> endingMass;
   // How likely the hands are at an ending. Returns the chance of the ending itself.
   V believe(size_t e) {
     const V eps = all(1e-7f);
@@ -623,7 +582,7 @@ class Search {
       for (int s = 0; s < samples; s++) {
         if (random.uniform() * questions * questions > 2 * (asked + 1)) continue;
         double z = 0;
-        const auto weight = [&](size_t e) { return settled[e][l] > 0 ? 0. : std::cbrt((double)endingMass[e][l]); };
+        const auto weight = [&](size_t e) { return settled[e][l] > 0 ? 0. : std::cbrt((double)endingChance[e][l]); };
         for (size_t e = 0; e < T->endings.size(); e++) z += weight(e);
         double u = random.uniform() * z;
         size_t e = 0;
@@ -633,40 +592,6 @@ class Search {
         following = true;
         sampled.push_back({l, next(l, (int)e, false)});
       }
-  }
-
-  // Write the chances of all pairs of hands as deal x range x range x adjustment, with ranges that give
-  // every single hand its right chance.
-  static void split(const double* joint, const std::vector<float>& deal, int n0, int n1, Position& x) {
-    double want0[15] = {}, want1[15] = {}, a[15], b[15], sum = 0, sum2 = 0;
-    for (int i = 0; i < n0; i++)
-      for (int j = 0; j < n1; j++) {
-        want0[i] += joint[i * n1 + j];
-        want1[j] += joint[i * n1 + j];
-        sum += joint[i * n1 + j];
-      }
-    if (sum <= 0) return;
-    std::fill(b, b + 15, 1.);
-    for (int round = 0; round < 12; round++) {
-      for (int i = 0; i < n0; i++) {
-        double d = 0;
-        for (int j = 0; j < n1; j++) d += deal[i * n1 + j] * b[j];
-        a[i] = d > 0 ? want0[i] / sum / d : 0;
-      }
-      for (int j = 0; j < n1; j++) {
-        double d = 0;
-        for (int i = 0; i < n0; i++) d += deal[i * n1 + j] * a[i];
-        b[j] = d > 0 ? want1[j] / sum / d : 0;
-      }
-    }
-    const double most0 = *std::max_element(a, a + n0), most1 = *std::max_element(b, b + n1);
-    for (int i = 0; i < 15; i++) x.range[0][i] = i < n0 ? float(a[i] / most0) : 0;
-    for (int j = 0; j < 15; j++) x.range[1][j] = j < n1 ? float(b[j] / most1) : 0;
-    const auto product = [&](int i, int j) { return (double)deal[i * n1 + j] * x.range[0][i] * x.range[1][j]; };
-    for (int i = 0; i < n0; i++)
-      for (int j = 0; j < n1; j++) sum2 += product(i, j);
-    for (int i = 0; i < n0; i++)
-      for (int j = 0; j < n1; j++) x.adjust[i * n1 + j] = product(i, j) > 1e-12 * sum2 ? float(joint[i * n1 + j] / sum * sum2 / product(i, j)) : 1.f;
   }
 };
 

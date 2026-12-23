@@ -109,13 +109,14 @@ cards in one turn. Three details are fixed:
 | | |
 |---|---|
 | `src/turn.hpp` | The rules: everything that can happen in a turn, with exact chances |
+| `src/position.hpp` | What is known at the start of a turn |
 | `src/search.hpp` | Solving a turn, keeping promises, and moving on to the next turn |
 | `src/network.hpp`, `src/amx.hpp` | The value network, and a faster way to compute it on Intel servers |
 | `src/game.hpp`, `src/words.hpp` | Games with real cards, the agent, and simple strategies; names for cards and moves |
 | `src/exploiter.hpp`, `src/exploit.cpp` | The best reply to a plan, and to the whole strategy |
 | `src/selfplay.cpp`, `train.py` | Training |
 | `src/play.cpp`, `src/openings.cpp`, `src/tournament.cpp` | The other programs |
-| `src/parallel.hpp` | Many searches at once |
+| `src/parallel.hpp`, `src/random.hpp` | Many searches at once; random numbers |
 | `web/` | The browser game: the same agent, compiled to WebAssembly |
 | `tests/` | The rules against an independent simulation, and checks of the search and the network |
 

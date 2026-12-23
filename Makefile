@@ -1,8 +1,9 @@
 # make        builds the programs in build/
 # make test   checks the rules against an independent simulation, and the search and the network
 # make web    builds the browser game in build/web (needs Clang for WebAssembly: pip install ziglang)
-CXXFLAGS = -std=c++17 -O3 -march=native -ffast-math -Wall -Wextra -pthread
 PROGRAMS = play openings exploit tournament selfplay
+NATIVE = $(if $(filter arm64 aarch64,$(shell uname -m)),-mcpu=native,-march=native)
+CXXFLAGS = -std=c++17 -O3 $(NATIVE) -ffast-math -Wall -Wextra -pthread
 
 # On Intel servers: 512-bit registers, and matrix instructions (AMX) for the network
 ifneq ($(shell grep -c amx_bf16 /proc/cpuinfo 2>/dev/null),0)
