@@ -178,7 +178,7 @@ class Search {
         const Pair& q = T->pairs[0][i];
         const double j = r * q.chance * odds[q.start][lane] * reach[1][q.other][lane];
         double* to = &joint[T->slots[1][q.other].hand * n1];
-        if (!e.keep) to[s.hand] += j;
+        if (!e.keep()) to[s.hand] += j;
         else
           for (int o = T->decisions[0][s.hand].first; o < T->decisions[0][s.hand].last; o++) to[T->action[o]] += j * moves[o][lane];
       }
@@ -238,7 +238,7 @@ class Search {
   std::vector<V> promiseSum[2], promiseWeight[2];
   V total[2][15];
   float totalWeight = 0;
-  std::vector<V> atDecision;
+  std::vector<V> atDecision;        // for the decisions which cards to keep
 
   void prepare(const std::vector<const Position*>& positions) {
     for (int p = 0; p < 2; p++) count[p] = hands(T->cards[p]);
@@ -333,20 +333,20 @@ class Search {
       promiseSum[p][at] += weight * value;
       promiseWeight[p][at] += weight * chance;
     };
-    for (size_t e = 0; e < T->endings.size(); e++) {
-      const Node& n = T->nodes[T->endings[e].node];
-      const V* w = &worth[p][e * 15];
-      if (p == 1 || !T->endings[e].keep) {
+    for (size_t i = 0; i < T->endings.size(); i++) {
+      const Ending& e = T->endings[i];
+      const Node& n = T->nodes[e.node];
+      const V* w = &worth[p][i * 15];
+      if (p == 1 || !e.keep()) {
         for (int k = n.first[p]; k < n.last[p]; k++) {
-          const Slot& s = T->slots[p][k];
-          const V chance = meet<p>(s);
-          v[k] = chance * w[s.hand];
-          note(e * 15 + s.hand, v[k], chance);
+          const int hand = T->slots[p][k].hand;
+          const V chance = meet<p>(T->slots[p][k]);
+          v[k] = chance * w[hand];
+          note(i * 15 + hand, v[k], chance);
         }
         continue;
       }
-      const int d0 = T->slots[0][n.first[0]].hand, d1 = d0 + T->endings[e].decisions;
-      for (int d = d0; d < d1; d++) {
+      for (int d = e.keep0; d < e.keep1; d++) {  // what each set of cards is worth ...
         const Decision& c = T->decisions[0][d];
         V y = best ? w[T->action[c.first]] : V{};
         for (int o = c.first; o < c.last; o++) {
@@ -356,17 +356,17 @@ class Search {
         }
         atDecision[d] = y;
       }
-      V chance[70] = {};
+      V chance[70] = {};  // ... and how likely it is
       for (int k = n.first[0]; k < n.last[0]; k++) {
-        const Slot& s = T->slots[0][k];
-        const V z = meet<0>(s);
-        chance[s.hand - d0] += z;
-        v[k] = z * atDecision[s.hand];
+        const int d = T->slots[0][k].hand;
+        const V z = meet<0>(T->slots[0][k]);
+        chance[d - e.keep0] += z;
+        v[k] = z * atDecision[d];
       }
-      for (int d = d0; d < d1; d++)
+      for (int d = e.keep0; d < e.keep1; d++)
         for (int o = T->decisions[0][d].first; o < T->decisions[0][d].last; o++) {
-          gain[o] = chance[d - d0] * w[T->action[o]];
-          note(e * 15 + T->action[o], gain[o], chance[d - d0]);
+          gain[o] = chance[d - e.keep0] * w[T->action[o]];
+          note(i * 15 + T->action[o], gain[o], chance[d - e.keep0]);
         }
     }
   }
@@ -384,8 +384,7 @@ class Search {
     // from the endings back to the start: update the regrets, and pass the values on
     if (p == 0)
       for (const Ending& e : T->endings)
-        if (e.keep)
-          for (int i = 0, k = T->slots[0][T->nodes[e.node].first[0]].hand; i < e.decisions; i++) update(T->decisions[0][k + i], fade);
+        for (int d = e.keep0; d < e.keep1; d++) update(T->decisions[0][d], fade);
     V* v = val[p].data();
     for (int k = (int)T->slots[p].size(); k-- > 0;) {
       const Slot& s = T->slots[p][k];
@@ -431,12 +430,11 @@ class Search {
       if (T->slots[p][k].decision >= 0) add(T->decisions[p][T->slots[p][k].decision], weight * reach[p][k] + least);
     if (p == 1) return;
     for (const Ending& e : T->endings) {
-      if (!e.keep) continue;
+      if (!e.keep()) continue;
       const Node& n = T->nodes[e.node];
-      const int d0 = T->slots[0][n.first[0]].hand;
-      for (int i = 0; i < e.decisions; i++) atDecision[d0 + i] = least;
+      for (int d = e.keep0; d < e.keep1; d++) atDecision[d] = least;
       for (int k = n.first[0]; k < n.last[0]; k++) atDecision[T->slots[0][k].hand] += weight * T->slots[0][k].weight * reach[0][k];
-      for (int i = 0; i < e.decisions; i++) add(T->decisions[0][d0 + i], atDecision[d0 + i]);
+      for (int d = e.keep0; d < e.keep1; d++) add(T->decisions[0][d], atDecision[d]);
     }
   }
   void average() {
@@ -586,7 +584,7 @@ class Search {
         b1[T->slots[1][q.other].hand] += j;
       }
       mass += z;
-      if (!T->endings[e].keep) b0[s.hand] += z;
+      if (!T->endings[e].keep()) b0[s.hand] += z;
       else
         for (int o = T->decisions[0][s.hand].first; o < T->decisions[0][s.hand].last; o++) b0[T->action[o]] += z * asking[o];
     }

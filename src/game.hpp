@@ -55,9 +55,9 @@ struct Game {
     if (at().ending < 0) return;
     const Ending& e = turn->endings[at().ending];
     if (e.winner >= 0) winner = seatOf(e.winner);
-    over = !e.keep;
+    over = !e.keep();
     for (int p = 0; p < 2; p++)
-      if (p == 1 || !e.keep) hand[seatOf(p)] = turn->slots[p][slot[p]].hand;
+      if (p == 1 || !e.keep()) hand[seatOf(p)] = turn->slots[p][slot[p]].hand;
   }
   void nextTurn() {
     settle(turn->endings[at().ending].paid, coins[mover], coins[1 - mover]);

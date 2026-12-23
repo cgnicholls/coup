@@ -125,8 +125,8 @@ struct Ending {
   int node;
   int paid;              // the action that went through, for the coins
   int winner;            // the player who has won the game, or -1 if it goes on
-  bool keep;             // an exchange: player 0 has yet to choose which cards to keep,
-  int decisions = 0;     // which takes this many decisions, one for each set of cards in hand
+  int keep0 = 0, keep1 = 0;  // after an exchange: player 0's decisions which cards to keep, one for each set of cards
+  bool keep() const { return keep1 > keep0; }
 };
 
 struct Turn {
@@ -291,7 +291,7 @@ class TurnBuilder {
   void finish(Spot& s, int question, int paid, int winner) {
     Node& n = add(s, question, question == KEEP_CARDS ? 0 : -1);
     n.ending = (int)T.endings.size();
-    T.endings.push_back({(int)T.nodes.size() - 1, paid, winner, question == KEEP_CARDS});
+    T.endings.push_back({(int)T.nodes.size() - 1, paid, winner});
     const size_t n1 = s.held[1].size();
     for (int p = 0; p < 2; p++)
       for (size_t i = 0; i < s.held[p].size(); i++) {
@@ -313,6 +313,7 @@ class TurnBuilder {
   void keep(Spot s) {
     finish(s, KEEP_CARDS, EXCHANGE, -1);
     const Node& n = T.nodes.back();
+    T.endings.back().keep0 = (int)T.decisions[0].size();
     std::map<Cards, int> shared;
     for (int k = n.first[0]; k < n.last[0]; k++) {
       Slot& x = T.slots[0][k];
@@ -331,7 +332,7 @@ class TurnBuilder {
       x.weight = 0;
       for (int e = x.pair0; e < x.pair1; e++) x.weight += T.pairs[0][e].chance / (n.last[1] - n.first[1]);
     }
-    T.endings.back().decisions = (int)shared.size();
+    T.endings.back().keep1 = (int)T.decisions[0].size();
   }
 
   // ---------- the rules ----------

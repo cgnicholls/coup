@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
           const Pair& q = T.pairs[0][i];
           const double chance = T.deal[q.start] * q.chance * reach[0][k] * reach[1][q.other];
           const Cards& theirs = T.slots[1][q.other].cards;
-          if (!e.keep) note(e, s.cards, theirs, chance);
+          if (!e.keep()) note(e, s.cards, theirs, chance);
           else {
             const Decision& d = T.decisions[0][s.hand];
             for (int o = d.first; o < d.last; o++) note(e, cardSets(c0)[T.action[o]], theirs, chance / (d.last - d.first));
