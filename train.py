@@ -17,10 +17,11 @@ Every round has three steps:
 It starts with the end of the game (one card each), goes on to three cards and then to whole games, so
 that each search can rely on what the networks have learned about the turns after it.
 
-The result is runs/a/strategy.bin. A run that was stopped goes on where it left off. Networks from
-separate runs make different mistakes, so their average is a good deal stronger than each of them:
+The result is runs/a/strategy.bin. It takes about three hours on two cores of an Intel server. A run
+that was stopped goes on where it left off. Networks from separate runs make different mistakes, so
+their average can be stronger than each of them:
 
-    python3 train.py --join strategy.bin runs/a runs/b runs/c
+    python3 train.py --join joined.bin runs/a runs/b runs/c
 """
 import argparse, os, struct, subprocess, time
 from concurrent.futures import ThreadPoolExecutor
