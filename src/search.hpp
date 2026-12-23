@@ -13,19 +13,15 @@
 // opponent's hands are. A new plan must not leave them better off than the last plan had allowed, or
 // an opponent could have aimed for this position. See keepPromises().
 //
-// Up to LANES positions are solved side by side, one in each lane of the SIMD registers.
+// Up to LANES positions are solved side by side, one in each lane of the processor's SIMD registers.
 #pragma once
 #include <cmath>
 #include "network.hpp"
 
 namespace coup {
 
-#ifndef LANES  // GCC splits long vectors badly, Clang doesn't
-#if defined(__clang__)
-#define LANES 16
-#else
+#ifndef LANES
 #define LANES REGISTER
-#endif
 #endif
 typedef float V __attribute__((vector_size(LANES * 4)));
 inline V all(float x) { return x - V{}; }

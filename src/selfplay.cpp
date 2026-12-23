@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
     double gap = 0;
     if (left <= 0) continue;
     if (hidden == 4)
-      for (int i = 0; i < 8 * LANES; i++) waiting[4].add(Position(), random);  // the start of the game
+      for (int i = 0; i < 128; i++) waiting[4].add(Position(), random);  // the start of the game
     for (long i = 0; i < std::max(1000L, left / 20); i++) waiting[hidden].add(madeUp(hidden, random), random);
 
     parallel(pool.size(), pool.size(), [&](size_t i, int w) {

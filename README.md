@@ -23,6 +23,7 @@ build/openings strategy.bin       # what it does on the first turn, hand by hand
 build/exploit strategy.bin        # how much it loses to an opponent who knows its strategy exactly
 build/tournament strategy.bin     # how it does against simple strategies
 make test
+make web                          # the browser game, in build/web
 ```
 
 ## Train it yourself
@@ -115,6 +116,7 @@ cards in one turn. Three details are fixed:
 | `src/selfplay.cpp`, `train.py` | Training |
 | `src/play.cpp`, `src/openings.cpp`, `src/tournament.cpp` | The other programs |
 | `src/parallel.hpp` | Many searches at once |
+| `web/` | The browser game: the same agent, compiled to WebAssembly |
 | `tests/` | The rules against an independent simulation, and checks of the search and the network |
 
 Chris Nicholls and [Claude](https://claude.ai), December 2026.

@@ -1,5 +1,6 @@
 # make        builds the programs in build/
-# make test   checks the rules against an independent simulation, and the search against theory
+# make test   checks the rules against an independent simulation, and the search and the network
+# make web    builds the browser game in build/web (needs Clang for WebAssembly: pip install ziglang)
 CXXFLAGS = -std=c++17 -O3 -march=native -ffast-math -Wall -Wextra -pthread
 PROGRAMS = play openings exploit tournament selfplay
 
@@ -28,7 +29,15 @@ test: build/test_rules build/test_search build/test_network
 	build/test_search strategy.bin
 	@python3 -c "import torch" 2>/dev/null && python3 tests/network.py || echo "(tests/network.py needs PyTorch)"
 
+WASM_CXX = python3 -m ziglang c++ -target wasm32-wasi
+
+web: web/* src/*.hpp strategy.bin
+	@mkdir -p build/web
+	$(WASM_CXX) -std=c++17 -O3 -msimd128 -ffast-math -fno-exceptions -fno-rtti -DLANES=1 -Dthread_local= -mexec-model=reactor -Wl,--strip-all web/wasm.cpp -o build/web/coup.wasm
+	cp web/*.html web/*.js strategy.bin build/web
+	@echo "now: python3 -m http.server -d build/web, and open http://localhost:8000"
+
 clean:
 	rm -rf build
 
-.PHONY: all clean test
+.PHONY: all clean test web

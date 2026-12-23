@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Two-player Coup</title>
+<meta name="description" content="Play the card game Coup against an opponent that plays it almost perfectly.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--sky1:light-dark(#f6a77c,#1a2452);--sky2:light-dark(#fbdcae,#4d4a86);--sea:light-dark(#2f8a8e,#14394a);--sun:light-dark(#fff1cf,#f3ecd6);--far:light-dark(#c9705c,#2a2f5e);--near:light-dark(#8f3f45,#1a1c40);
+--table:light-dark(#4b1f2e,#26111b);--table2:light-dark(#5d2a3a,#341a27);--panel:light-dark(#fff7ec,#3b2130);--ink:light-dark(#2a1218,#f8ead9);--dim:light-dark(#6d4a4c,#cdb0ab);--on:#fdeedd;--line:light-dark(#e3cbb4,#5c3a49);
+--gold:#e8ae34;--red:light-dark(#cf3a22,#ff7a5c);--good:light-dark(#1f7a6d,#6fd3bf)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--table);color:var(--ink);font:17px/1.4 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Grenze Gotisch",Georgia,serif;font-weight:700;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{min-height:100%;display:grid;grid-template-rows:auto 1fr auto}
+header{display:flex;align-items:center;gap:10px;padding:5px 16px;color:var(--on)}
+header h1{font-size:28px;flex:1;font-weight:500}
+#score{font-weight:700;white-space:nowrap}
+#coachBtn{border:2px solid var(--on);background:none;color:var(--on);border-radius:99px;min-height:44px;padding:0 16px;font-weight:700}
+#coachBtn[aria-pressed=true]{background:var(--on);color:#4b1f2e}
+.view{display:none}.view.on{display:block}
+#play.on{display:flex;flex-direction:column;max-width:760px;width:100%;margin-inline:auto}
+.scene{position:relative;height:clamp(140px,max(21vh,34vw),240px);overflow:hidden}
+.scene>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#mask{transform-origin:200px 200px;transition:transform .5s}
+.think #mask{animation:ponder 1.6s ease-in-out infinite alternate}
+@keyframes ponder{from{transform:rotate(-3deg)}to{transform:rotate(4deg) translateY(2px)}}
+#foeCards{position:absolute;left:16px;bottom:14px;display:flex;gap:6px}
+#foeCards .card{width:clamp(50px,14.5vw,72px)}
+.purse{display:flex;align-items:center;gap:7px;font-weight:800;font-size:22px}
+#foeCoins{position:absolute;right:14px;bottom:14px;background:var(--table);color:var(--on);border-radius:99px;padding:3px 14px 3px 5px}
+.coin{width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#f7cf6b 0 42%,#b97e12 44% 52%,#edb63f 54%);box-shadow:0 2px 0 #8a5c0b;flex:none}
+</style>
+<div id="app">
+<header><h1>Two-player Coup</h1><span id="score" title="Your wins and losses">0 : 0</span><button id="coachBtn" aria-pressed="false">Coach</button></header>
+
+<div id="views">
+<main id="play" class="view on">
+<section class="scene" id="scene">
+<svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky1)"/><stop offset="1" style="stop-color:var(--sky2)"/></linearGradient><clipPath id="fc"><path d="M163 88Q200 70 237 88L234 128Q222 158 200 170Q178 158 166 128Z"/></clipPath></defs>
+<rect width="400" height="220" fill="url(#sky)"/>
+<circle cx="312" cy="58" r="24" style="fill:var(--sun)"/>
+<path style="fill:var(--far)" d="M0 136V120h18v-9h10v9h22v-16q14-24 28 0v16h20v-34l6-13 6 13v34h26v16h130v-12h20v-10q17-27 34 0v10h16v-22h8v22h56v12z"/>
+<path style="fill:var(--sea)" d="M0 134H400V220H0z"/>
+<path style="fill:var(--sun);opacity:.45" d="M288 144h50v2.5h-50zM298 152h32v2.5h-32zM278 162h40v2.5h-40zM304 172h28v2.5h-28z"/>
+<path style="fill:var(--near)" d="M0 220V0H26V46Q26 22 60 16V0H0M400 220V0H374V46Q374 22 340 16V0H400M0 60H20V220H0M380 60H400V220H380"/>
+<g id="mask"><g transform="translate(34 38) scale(.83)">
+<path fill="#17101a" d="M96 222Q104 168 160 152L200 178L240 152Q296 168 304 222Z"/>
+<path fill="#2c2030" d="M240 152Q296 168 304 222H262Q258 180 222 164Z"/>
+<path fill="#17101a" d="M150 156Q142 96 164 66H236Q258 96 250 156L222 176H178Z"/>
+<path fill="#f7efe2" d="M163 88Q200 70 237 88L234 128Q222 158 200 170Q178 158 166 128Z"/>
+<path clip-path="url(#fc)" fill="#cdbdb0" d="M206 70H240V175H200Q212 150 206 128Z"/>
+<path fill="#17101a" d="M173 104Q183 95 194 105Q185 113 173 104ZM206 105Q217 95 227 104Q215 113 206 105Z"/>
+<circle cx="185" cy="104" r="2" fill="#f2c14e"/><circle cx="216" cy="104" r="2" fill="#f2c14e"/>
+<path fill="#e4d6c8" d="M198 104L203 104L210 131Q201 137 193 131Z"/>
+<path fill="none" stroke="#8d7a72" stroke-width="2" stroke-linecap="round" d="M186 146Q200 152 214 146"/>
+<path fill="#17101a" d="M118 80Q148 62 158 34Q200 14 242 34Q252 62 282 80Q242 76 200 82Q158 76 118 80Z"/>
+<path fill="none" stroke="#e8ae34" stroke-width="3.5" d="M122 79Q160 72 200 78Q240 72 278 79"/>
+<path fill="#cf3a22" d="M236 60Q262 22 292 26Q274 40 274 56Q258 62 236 60Z"/>
+</g></g></svg>
+<div id="foeCards" aria-label="The Mask's cards"></div>
+<div id="foeCoins" class="purse"><i class="coin"></i><span id="foeN">2</span></div>
+</section>
+
+<style>
+#talk{background:var(--panel);padding:7px 16px;min-height:76px;border-bottom:1px solid var(--line)}
+#talk p{margin:0}#talk p:not(:last-child){color:var(--dim);font-size:15px;line-height:1.3}#talk p:last-child{font-weight:700;font-size:18px;line-height:1.25}
+#me{display:flex;gap:14px;padding:10px 16px 4px;align-items:center;color:var(--on)}
+#myCards{display:flex;gap:8px;flex:none}#myCards .card{width:clamp(64px,18vw,96px)}
+#info{flex:1;display:grid;gap:6px}
+.card{display:block;position:relative;aspect-ratio:5/7;padding:0;border:0;background:none;border-radius:9px}
+.card svg{width:100%;height:100%;display:block;border-radius:inherit;box-shadow:0 3px 0 #0005}
+.card.lost svg{filter:grayscale(.85) brightness(.72)}.card.lost{transform:rotate(-5deg)}
+#wins b{font-size:26px;line-height:1}
+#bel{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+#bel div{text-align:center;font-weight:800;font-size:15px}
+#bel i{display:block;height:34px;border-radius:5px;background:#0004;overflow:hidden;position:relative}
+#bel i::after{content:"";position:absolute;inset:auto 0 0;height:var(--h);background:var(--c)}
+#bel small{display:block;font-weight:500;font-size:clamp(11.5px,3.25vw,14px)}
+</style>
+<section id="talk" aria-live="polite"><p>Shuffling the court deck…</p></section>
+<section id="me"><div id="myCards"></div><div id="info"><div class="purse"><i class="coin"></i><span id="myN">1</span></div><div id="wins"></div></div></section>
+
+<style>
+#ask{padding:4px 16px 14px;color:var(--on)}
+#ask h2{font:700 18px/1.25 "Alegreya Sans",sans-serif;margin:0 0 6px}
+#opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#opts button{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left;gap:0 6px;min-height:50px;padding:4px 11px 7px;border:0;border-radius:10px;background:var(--panel);color:var(--ink);overflow:hidden;box-shadow:0 3px 0 #0004}
+#opts button:active{transform:translateY(2px);box-shadow:0 1px 0 #0004}
+#opts b{font-size:18px;line-height:1.15}#opts small{grid-column:1/-1;font-size:14px;line-height:1.2;color:var(--dim)}
+#opts .bluff{color:var(--red);font-weight:700}#opts .hold{color:var(--good);font-weight:700}
+#opts em{font-style:normal;font-weight:800;font-size:19px}
+#opts button::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:var(--w,0);background:var(--gold)}
+#opts .top em{color:var(--good)}
+#opts .wide{grid-column:1/-1}#opts button:disabled{opacity:.45;cursor:default;box-shadow:none}
+#opts .fight{background:#cf3a22;color:#fff}#opts .fight small,#opts .fight em{color:#ffe3d6}
+#opts .pair{grid-template-columns:auto 1fr auto;gap:4px 8px}#opts .pair .card{width:44px}#opts .pair span{display:flex;gap:4px}
+#coachRow{margin-top:12px}#coachRow h3{font-size:15px;font-weight:500;margin:0 0 5px}
+#opts #again{background:var(--gold);color:#2a1218;scroll-margin-bottom:72px}#opts #again small{color:#4d2f0a}
+#review{background:var(--panel);color:var(--ink);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+#review p{margin:4px 0}#review .big{font-size:32px}
+#review li{margin:3px 0}#review ul{margin:4px 0;padding-left:20px}
+progress{width:100%;accent-color:var(--gold)}
+</style>
+<section id="ask"><h2 id="prompt">Loading the solver</h2><div id="opts"><progress id="bar" class="wide" max="100" value="2"></progress></div><div id="coachRow" hidden><h3>What your opponent could hold, judging by its play</h3><div id="bel"></div></div></section>
+</main>
+
+<style>
+.text{background:var(--panel);min-height:100%;padding:24px max(16px,calc(50vw - 380px)) 40px}
+.text h1{font-size:clamp(32px,8vw,46px);margin-bottom:10px}.text h2{font-size:27px;margin:30px 0 8px}
+.text p,.text li{max-width:66ch}.text p{margin:8px 0}
+.roles{display:grid;gap:12px;padding:0;list-style:none}.roles li{display:grid;grid-template-columns:62px 1fr;gap:12px;align-items:center}
+nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--table2);position:sticky;bottom:0;padding-bottom:env(safe-area-inset-bottom,0)}
+nav a{color:var(--on);text-decoration:none;text-align:center;padding:11px 2px;font-weight:700;font-size:16px;border-top:3px solid transparent}
+nav a[aria-current]{border-color:var(--gold)}
+.text a{color:var(--good)}
+</style>
+<main id="rules" class="view text">
+<h1>Rules in two minutes</h1>
+<p>You each start with two hidden cards from a 15-card deck (three of each role). Lose both and you are out. The starting player begins with 1 coin, the other with 2.</p>
+<p>On your turn take one action. You may <b>claim any role</b>, whether or not you hold it. Your opponent can challenge any claim.</p>
+<ul class="roles" id="roleList"></ul>
+<h2>Actions anyone can take</h2>
+<p><b>Income:</b> 1 coin, always safe. <b>Foreign Aid:</b> 2 coins, unless someone claiming Duke blocks it. <b>Coup:</b> pay 7 coins and your opponent loses a card; nothing stops it. With 10 or more coins you must Coup.</p>
+<h2>Challenges</h2>
+<p>If the claim was a bluff, the bluffer loses a card and the action fails. If it was true, the challenger loses a card, and the proven card is shuffled back and replaced.</p>
+<p>Blocks are claims too, so they can be challenged. Challenging an assassination wrongly, or being caught bluffing Contessa, can cost you two cards at once.</p>
+</main>
+</div>
+<nav><a href="#play">Play</a><a href="#rules">Rules</a><a href="https://cgnicholls.github.io/posts/solving-coup/">How it works</a></nav>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
