@@ -555,16 +555,6 @@ class Search {
 
     for (int a = 1; a <= 2; a++)
       for (int b = 1; b <= 2; b++) consult(a, b);
-
-    // what one player expects to win, the other must expect to lose
-    for (size_t e = 0; e < T->endings.size(); e++) {
-      V z{};
-      for (int p = 0; p < 2; p++)
-        for (int h = 0; h < 15; h++) z += worth[p][e * 15 + h] * belief[p][e * 15 + h];
-      z *= 0.5f * (1.f - settled[e]);
-      for (int p = 0; p < 2; p++)
-        for (int h = 0; h < 15; h++) worth[p][e * 15 + h] -= z;
-    }
   }
   std::vector<V> endingMass;
   // How likely the hands are at an ending. Returns the chance of the ending itself.
@@ -622,7 +612,7 @@ class Search {
       for (int h = 0; h < n; h++) x[i * n + h] = belief[h < na][who[i].first * 15 + (h < na ? h : h - na)][who[i].second];
     networks.evaluate(a, b, x.data(), state.data(), (int)who.size(), y.data());
     for (size_t i = 0; i < who.size(); i++)
-      for (int h = 0; h < n; h++) worth[h < na][who[i].first * 15 + (h < na ? h : h - na)][who[i].second] = std::max(-1.f, std::min(1.f, y[i * n + h]));
+      for (int h = 0; h < n; h++) worth[h < na][who[i].first * 15 + (h < na ? h : h - na)][who[i].second] = y[i * n + h];
   }
 
   // Put some of the questions aside, later ones more often. They are the positions in which the

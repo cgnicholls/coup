@@ -6,7 +6,8 @@
 // is a separate network for each number of cards left. A strategy file can hold several complete sets,
 // trained apart from each other, whose answers are averaged.
 //
-// train.py writes these files. Every row of weights is stored as one scale and 8-bit numbers.
+// train.py writes these files. Every row of weights is stored as a scale and whole numbers: 16 bits each,
+// or 8 for the vectors of the public states, which make up most of the file.
 #pragma once
 #include <cstdio>
 #include <cstring>
@@ -91,21 +92,21 @@ class Network {
     if (!take(shape, 8) || shape[0] < 16 || shape[0] > 4096 || shape[0] % 16 || shape[1] < 1 || shape[1] > 16) return false;
     inputs = hands;
     width = shape[0];
-    std::vector<int8_t> row(std::max(width, hands));
-    const auto takeRow = [&](int n, auto set) {
+    const auto takeRow = [&](auto type, int n, auto set) {
       float scale;
-      if (!take(&scale, 4) || !take(row.data(), n)) return false;
+      std::vector<decltype(type)> row(n);
+      if (!take(&scale, 4) || !take(row.data(), n * sizeof type)) return false;
       for (int k = 0; k < n; k++) set(k, scale * row[k]);
       return true;
     };
     states.resize((size_t)publicStates * width);
     for (int s = 0; s < publicStates; s++)
-      if (!takeRow(width, [&](int k, float x) { states[(size_t)s * width + k] = x; })) return false;
+      if (!takeRow(int8_t(), width, [&](int k, float x) { states[(size_t)s * width + k] = x; })) return false;
     layers.clear();
     for (int l = 0; l <= shape[1]; l++) {
       Matrix m(l == 0 ? inputs : width, l == shape[1] ? inputs : width);
       for (int i = 0; i < m.in; i++)
-        if (!takeRow(m.out, [&](int k, float x) { m.at(i, k) = x; })) return false;
+        if (!takeRow(int16_t(), m.out, [&](int k, float x) { m.at(i, k) = x; })) return false;
       std::vector<float> b(m.out);
       if (!take(b.data(), b.size() * 4)) return false;
 #ifdef __AMX_BF16__
@@ -161,13 +162,18 @@ class Networks {
   bool exists(int cards0, int cards1) const { return !sets.empty() && sets[0][cards0 * 2 + cards1 - 3].exists(); }
 
   void evaluate(int cards0, int cards1, const float* x, const int* state, int rows, float* y) const {
-    const size_t n = (size_t)rows * (hands(cards0) + hands(cards1));
+    const int n = hands(cards0) + hands(cards1);
     static thread_local std::vector<float> one;
-    one.resize(n);
-    std::fill(y, y + n, 0.f);
+    one.resize((size_t)rows * n);
+    std::fill(y, y + one.size(), 0.f);
     for (const auto& set : sets) {
       set[cards0 * 2 + cards1 - 3].evaluate(x, state, rows, one.data());
-      for (size_t i = 0; i < n; i++) y[i] += one[i] / sets.size();
+      for (size_t i = 0; i < one.size(); i++) y[i] += one[i] / sets.size();
+    }
+    for (int r = 0; r < rows; r++, x += n, y += n) {  // what one player expects to win, the other must expect to lose
+      float balance = 0;
+      for (int h = 0; h < n; h++) balance += x[h] * y[h] / 2;
+      for (int h = 0; h < n; h++) y[h] = std::max(-1.f, std::min(1.f, y[h] - balance));
     }
   }
 

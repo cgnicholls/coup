@@ -28,7 +28,7 @@ make web                          # the browser game, in build/web
 
 ## Train it yourself
 
-This needs Python with PyTorch 2.9 or later. No GPU is necessary.
+This needs Python with PyTorch. No GPU is necessary.
 
 ```sh
 python3 train.py runs/a           # or, without installing anything first: uv run train.py runs/a

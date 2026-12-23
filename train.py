@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy", "torch>=2.9"]
+# dependencies = ["numpy", "torch>=2.3"]
 # ///
 """Learn to play two-player Coup from nothing.
 
@@ -48,6 +48,9 @@ PHASES = [
     (2, (40_000, 60_000, 60_000), 8000, 6, True),
 ]
 KEEP = 6                                             # rounds for which lessons are kept
+
+# Intel's matrix instructions (AMX) work on 16-bit floats. Elsewhere those are no faster than the usual ones.
+AMX = os.path.exists('/proc/cpuinfo') and 'amx_bf16' in open('/proc/cpuinfo').read()
 
 
 # ---------- the value network ----------
@@ -99,34 +102,43 @@ def fit(net, data, steps, new, seed=0, batch=1024):
     state, chance, value = data
     many = torch.tensor([net.mine] * net.mine + [chance.shape[1] - net.mine] * (chance.shape[1] - net.mine), device=chance.device)
     weight = 0.4 + 0.6 * (chance * many).clamp(max=3)  # likely hands count more
-    # Muon for the square matrices, Adam for everything else
+    # The Muon optimizer for the square matrices, Adam for everything else
     square = [f.weight for f in net.hidden]
-    rest = [p for p in net.parameters() if all(p is not q for q in square)]
-    optimizers = [torch.optim.Adam(rest, 1.5e-3 if new else 7e-4, eps=1e-7, fused=True), torch.optim.Muon(square, 0.05 if new else 0.02, momentum=0.9, weight_decay=0)]
-    rate = lambda k: min(1, (k + 1) / 200) * (0.5 + 0.5 * np.cos(np.pi * k / steps)) + 1e-3
-    schedules = [torch.optim.lr_scheduler.LambdaLR(o, rate) for o in optimizers]
+    momentum = [torch.zeros_like(p) for p in square]
+    adam = torch.optim.Adam([p for p in net.parameters() if all(p is not q for q in square)], eps=1e-7, fused=True)
     average = torch.optim.swa_utils.AveragedModel(net, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(0.995))
-    device = chance.device.type
     order = torch.Generator(chance.device).manual_seed(seed)
     k = 0
     while k < steps:
-        for i in torch.randperm(len(state), generator=order, device=chance.device).split(batch):
-            if k >= steps:
-                break
-            with torch.autocast(device, torch.bfloat16, enabled=device != 'mps'):
+        for i in torch.randperm(len(state), generator=order, device=chance.device).split(batch)[:steps - k]:
+            rate = min(1, (k + 1) / 200) * (0.5 + 0.5 * np.cos(np.pi * k / steps)) + 1e-3
+            adam.param_groups[0]['lr'] = rate * (1.5e-3 if new else 7e-4)
+            with torch.autocast(chance.device.type, torch.bfloat16, enabled=AMX and chance.device.type == 'cpu'):
                 error = 4 * (net(state[i], chance[i]) - value[i])
-            # The value of the whole position is known much better than each hand's share in it, and it is
-            # what an opponent can exploit, so it counts extra.
-            whole = 4 * (error * chance[i])[:, :net.mine].sum(1)
-            loss = (weight[i] * huber(error)).mean() + 0.25 * huber(whole).mean()
-            net.zero_grad()
-            loss.backward()
-            with torch.autocast(device, torch.bfloat16, enabled=device != 'mps'):
-                for o in (*optimizers, *schedules):
-                    o.step()
+                # The value of the whole position is known much better than each hand's share in it, and
+                # it is what an opponent can exploit, so it counts extra.
+                whole = 4 * (error * chance[i])[:, :net.mine].sum(1)
+                loss = (weight[i] * huber(error)).mean() + 0.25 * huber(whole).mean()
+                net.zero_grad()
+                loss.backward()
+                adam.step()
+                with torch.no_grad():
+                    for p, m in zip(square, momentum):
+                        m.lerp_(p.grad, 0.1)
+                        p -= rate * (0.05 if new else 0.02) * orthogonal(torch.lerp(p.grad, m, 0.9))
             average.update_parameters(net)
             k += 1
     return average.module
+
+
+def orthogonal(x):
+    """Roughly the nearest orthogonal matrix, by Newton-Schulz iteration."""
+    x = x / x.norm()
+    for _ in range(5):
+        a = x @ x.T
+        b = a @ x
+        x = 3.4445 * x - 4.7750 * b + 2.0315 * (a @ b)
+    return x
 
 
 def huber(e):
@@ -143,11 +155,11 @@ def errors(net, data):
 
 # ---------- strategy files (read by src/network.hpp) ----------
 
-def rows(m):
-    """Every row as one scale and 8-bit numbers."""
+def rows(m, kind):
+    """Every row as a scale and whole numbers of this kind."""
     m = m.detach().float().cpu().numpy()
-    scale = np.maximum(np.abs(m).max(1), 1e-12) / 127
-    out = np.empty(len(m), [('scale', '<f4'), ('x', 'i1', m.shape[1])])
+    scale = np.maximum(np.abs(m).max(1), 1e-12) / np.iinfo(kind).max
+    out = np.empty(len(m), [('scale', '<f4'), ('x', kind, m.shape[1])])
     out['scale'], out['x'] = scale, np.rint(m / scale[:, None])
     return out.tobytes()
 
@@ -159,9 +171,9 @@ def packed(nets):
         out += bytes([net is not None])
         if net is None:
             continue
-        out += struct.pack('<2i', net.state.shape[1], len(net.hidden) + 1) + rows(net.states())
+        out += struct.pack('<2i', net.state.shape[1], len(net.hidden) + 1) + rows(net.states(), 'i1')
         for f in (net.first, *net.hidden, net.last):
-            out += rows(f.weight.T * (4 if f is net.first else 1)) + f.bias.detach().float().cpu().numpy().tobytes()
+            out += rows(f.weight.T * (4 if f is net.first else 1), '<i2') + f.bias.detach().float().cpu().numpy().tobytes()
     return out
 
 

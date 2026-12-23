@@ -23,7 +23,6 @@ with tempfile.TemporaryDirectory() as folder:
         state, chance, _ = train.lessons([questions], cards, 'cpu')
         out = subprocess.run([os.path.join(HERE, '..', 'build', 'test_network'), strategy, questions], capture_output=True, text=True).stdout
         y = torch.tensor([[float(x) for x in line.split()] for line in out.splitlines()])
-        y -= (chance * y).sum(1, keepdim=True) / 2
         worst = max(worst, (net(state, chance) - y).abs().max().item())
-print(f'largest difference between the answers of both programs: {worst:.4f} {"ok" if worst < 0.02 else "WRONG"}')
-sys.exit(worst >= 0.02)
+print(f'largest difference between the answers of both programs: {worst:.4f} {"ok" if worst < 0.01 else "WRONG"}')
+sys.exit(worst >= 0.01)
