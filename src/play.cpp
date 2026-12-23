@@ -10,6 +10,8 @@
 #include "words.hpp"
 using namespace coup;
 
+static std::string number(int n, const char* what) { return std::to_string(n) + " " + what + (n == 1 ? "" : "s"); }
+
 int main(int argc, char** argv) {
   Networks networks;
   if (argc < 2 || !networks.load(argv[1])) {
@@ -26,8 +28,8 @@ int main(int argc, char** argv) {
     std::printf("\nA new game. %s first, with one coin instead of two.\n", me == 0 ? "You move" : "The agent moves");
     while (g.winner < 0) {
       const std::string gone = g.faceUp || size(g.shown()) ? "   Face up: " + inWords(g.shown()) : "";
-      std::printf("\n%s turn. You have %s and %d coins; the agent has %d card%s and %d coins.%s\n", g.mover == me ? "Your" : "The agent's", inWords(g.held(me)).c_str(),
-                  g.coins[me], g.cards[1 - me], g.cards[1 - me] == 1 ? "" : "s", g.coins[1 - me], gone.c_str());
+      std::printf("\n%s turn. You have %s and %s; the agent has %s and %s.%s\n", g.mover == me ? "Your" : "The agent's", inWords(g.held(me)).c_str(), number(g.coins[me], "coin").c_str(),
+                  number(g.cards[1 - me], "card").c_str(), number(g.coins[1 - me], "coin").c_str(), gone.c_str());
       agent.turnStarts(g);
       Spot best;
       if (hints && agent.planned) {
